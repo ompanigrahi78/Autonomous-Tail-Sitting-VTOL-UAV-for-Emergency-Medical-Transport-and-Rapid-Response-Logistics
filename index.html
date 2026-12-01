@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Autonomous Tail-Sitting VTOL UAV for Emergency Medical Transport &amp; Rapid-Response Logistics — Om Srikant Panigrahi</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; background: #070D18; color: #E2E8F0; }
+    .tab-active { background: #1E3A5F; color: #FFFFFF; border-color: #F59E0B; }
+    .tab-inactive { background: #0F172A; color: #94A3B8; border-color: #1E293B; }
+    canvas#live-canvas, canvas#cad-canvas { width: 100%; height: 100%; display: block; cursor: grab; }
+    canvas#live-canvas:active, canvas#cad-canvas:active { cursor: grabbing; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <header class="bg-[#0B1220] border-b border-slate-800 px-4 py-3">
+    <div class="max-w-7xl mx-auto flex flex-col gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 class="text-base sm:text-lg font-bold text-white">Autonomous Tail-Sitting VTOL UAV for Emergency Medical Transport &amp; Rapid-Response Logistics</h1>
+        </div>
+        <div class="text-xs text-slate-300 bg-slate-900/90 border border-slate-700 rounded-md px-3 py-1.5">
+          <span>Project by: </span>
+          <span id="author-name" class="font-bold text-amber-300">Om Srikant Panigrahi</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+        <label class="flex flex-col gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800">
+          <span class="text-[10px] font-semibold uppercase tracking-wide text-sky-400">Target Flight Range (km)</span>
+          <input id="hdr-range" type="number" value="8" min="1" max="25" step="0.5" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white font-mono text-xs">
+        </label>
+        <label class="flex flex-col gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800">
+          <span class="text-[10px] font-semibold uppercase tracking-wide text-emerald-400">Cruise Speed (m/s)</span>
+          <input id="hdr-cruise" type="number" value="14" min="5" max="30" step="1" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white font-mono text-xs">
+        </label>
+        <label class="flex flex-col gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800">
+          <span class="text-[10px] font-semibold uppercase tracking-wide text-amber-400">Operational Alt (m AGL)</span>
+          <input id="hdr-alt" type="number" value="100" min="20" max="200" step="10" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white font-mono text-xs">
+        </label>
+        <label class="flex flex-col gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800">
+          <span class="text-[10px] font-semibold uppercase tracking-wide text-rose-400">Medical Payload (g)</span>
+          <input id="hdr-payload" type="number" value="400" min="100" max="800" step="50" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white font-mono text-xs">
+        </label>
+        <label class="flex flex-col gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800">
+          <span class="text-[10px] font-semibold uppercase tracking-wide text-purple-400">Flight Endurance (min)</span>
+          <input id="hdr-endurance" type="number" value="15" min="5" max="45" step="1" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white font-mono text-xs">
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <nav class="bg-[#0B1220] border-b border-slate-800 px-4 py-2">
+    <div class="max-w-7xl mx-auto flex flex-wrap gap-2">
+      <button id="btn-tab-live" class="tab-active px-3.5 py-1.5 rounded-md text-xs sm:text-sm font-semibold border-b-2 transition">Live 3D Mission &amp; GCS</button>
+      <button id="btn-tab-cad" class="tab-inactive px-3.5 py-1.5 rounded-md text-xs sm:text-sm font-semibold border-b-2 transition">3D CAD, CFD &amp; FEA</button>
+      <button id="btn-tab-prop" class="tab-inactive px-3.5 py-1.5 rounded-md text-xs sm:text-sm font-semibold border-b-2 transition">AUW &amp; 2&times; Thrust Lab</button>
+      <button id="btn-tab-config" class="tab-inactive px-3.5 py-1.5 rounded-md text-xs sm:text-sm font-semibold border-b-2 transition">ArduPilot &amp; Bench Check</button>
+    </div>
+  </nav>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4">
+    <!-- TAB 1: LIVE 3D MISSION & GCS -->
+    <section id="tab-live" class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div class="lg:col-span-2 bg-[#0F172A] border border-slate-800 rounded-xl overflow-hidden flex flex-col">
+        <div class="px-4 py-2.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2">
+            <span id="live-phase-badge" class="px-2 py-0.5 rounded bg-sky-900/80 text-sky-300 font-bold border border-sky-700">READY ON PAD</span>
+            <span class="text-slate-400">Drag to orbit &bull; Live 3D flight simulation</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btn-live-start" class="px-3.5 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold">Launch 8 km Mission</button>
+          </div>
+        </div>
+        <div id="live-container" class="relative w-full h-[380px] sm:h-[440px]">
+          <canvas id="live-canvas"></canvas>
+          <div class="absolute top-3 left-3 bg-slate-950/80 border border-slate-700/80 rounded-lg px-3 py-2 text-[11px] pointer-events-none">
+            <div class="text-slate-400">Flight Mode</div>
+            <div id="hud-mode" class="font-bold text-amber-400 text-xs">QSTABILIZE (VTOL)</div>
+          </div>
+          <div class="absolute top-3 right-3 bg-slate-950/80 border border-slate-700/80 rounded-lg px-3 py-2 text-[11px] text-right pointer-events-none">
+            <div class="text-slate-400">Mission Progress</div>
+            <div id="hud-dist" class="font-bold text-emerald-400 text-xs">0.00 / 8.00 km</div>
+          </div>
+        </div>
+        <div class="px-4 py-2.5 border-t border-slate-800 flex flex-col gap-2 text-[11px]">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <label class="flex items-center gap-1 text-slate-400"><span>From:</span><input id="wp-origin-name" type="text" value="Base Hospital" class="bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-sky-300 font-semibold w-28"></label>
+              <span class="text-slate-500">&rarr;</span>
+              <label class="flex items-center gap-1 text-slate-400"><span>To:</span><input id="wp-dest-name" type="text" value="Relief Clinic" class="bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-emerald-300 font-semibold w-28"></label>
+              <label class="flex items-center gap-1 text-slate-400"><span>WP2 Trans (&deg;):</span><input id="wp-trans-deg" type="number" value="90" min="45" max="90" step="5" class="bg-slate-950 border border-slate-700 rounded px-1 py-0.5 text-amber-300 font-mono w-12 text-center"></label>
+            </div>
+            <div class="flex items-center gap-2.5 min-w-[170px]">
+              <div class="w-24 h-2 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+                <div id="mission-progress-bar" class="h-full bg-emerald-500 transition-all" style="width: 0%"></div>
+              </div>
+              <span id="hud-time" class="font-mono text-slate-300">T+ 00:00</span>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-slate-400 font-semibold mr-1">Spatial Waypoints:</span>
+            <button id="wp-1" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 font-semibold border border-slate-700">WP1: Climb 100 m</button>
+            <button id="wp-2" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 font-semibold border border-slate-700">WP2: 90&deg; Transition</button>
+            <button id="wp-3" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-emerald-300 font-semibold border border-slate-700">WP3: 14 m/s &bull; 8 km</button>
+            <button id="wp-4" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-purple-300 font-semibold border border-slate-700">WP4: Deliver 400 g</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- LIVE TELEMETRY HUD -->
+      <div class="bg-[#0F172A] border border-slate-800 rounded-xl p-4 flex flex-col gap-3">
+        <h2 class="text-sm font-bold uppercase tracking-wider text-sky-400">Live MAVLink Telemetry HUD</h2>
+        <div class="grid grid-cols-2 gap-2.5 text-xs">
+          <div class="bg-slate-900/90 p-3 rounded-lg border border-slate-800">
+            <div class="text-slate-400">Altitude (AGL)</div>
+            <div id="tel-alt" class="text-xl font-bold text-sky-400 mt-0.5">0.0 m</div>
+          </div>
+          <div class="bg-slate-900/90 p-3 rounded-lg border border-slate-800">
+            <div class="text-slate-400">Airspeed</div>
+            <div id="tel-spd" class="text-xl font-bold text-emerald-400 mt-0.5">0.0 m/s</div>
+          </div>
+          <div class="bg-slate-900/90 p-3 rounded-lg border border-slate-800">
+            <div class="text-slate-400">Pitch Attitude</div>
+            <div id="tel-pitch" class="text-xl font-bold text-amber-400 mt-0.5">90.0&deg;</div>
+          </div>
+          <div class="bg-slate-900/90 p-3 rounded-lg border border-slate-800">
+            <div class="text-slate-400">Throttle</div>
+            <div id="tel-thr" class="text-xl font-bold text-rose-400 mt-0.5">0%</div>
+          </div>
+          <div class="bg-slate-900/90 p-3 rounded-lg border border-slate-800">
+            <div class="text-slate-400">6S LiPo Voltage</div>
+            <div id="tel-volt" class="text-lg font-bold text-white mt-0.5">25.2 V</div>
+          </div>
+          <div class="bg-slate-900/90 p-3 rounded-lg border border-slate-800">
+            <div class="text-slate-400">Thrust Margin</div>
+            <div id="hud-thrust-margin" class="text-lg font-bold text-emerald-400 mt-0.5">2.19 : 1</div>
+          </div>
+          <div class="bg-slate-900/90 p-3 rounded-lg border border-slate-800">
+            <div class="text-slate-400">Lift Regime</div>
+            <div id="hud-lift" class="text-xs font-bold text-sky-300 mt-1">Motor Thrust (VTOL)</div>
+          </div>
+          <div class="bg-slate-900/90 p-3 rounded-lg border border-slate-800">
+            <div class="text-slate-400">Medical Cargo</div>
+            <div id="hud-cargo" class="text-xs font-bold text-rose-300 mt-1">400 g Secured</div>
+          </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-lg p-3">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-amber-400">Live ArduPilot Parameters</span>
+            <span id="param-sync-status" class="text-[10px] text-emerald-400 font-mono">SYNCED</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2 text-[11px]">
+            <label class="flex flex-col gap-0.5"><span class="font-mono text-slate-400">TRIM_ARSPD_CM</span><input id="live-p-arspd" type="number" value="1400" min="800" max="2500" step="50" class="bg-slate-950 border border-slate-700 rounded px-2 py-1 font-mono text-emerald-300"></label>
+            <label class="flex flex-col gap-0.5"><span class="font-mono text-slate-400">Q_RTL_ALT (m)</span><input id="live-p-alt" type="number" value="100" min="20" max="200" step="10" class="bg-slate-950 border border-slate-700 rounded px-2 py-1 font-mono text-sky-300"></label>
+            <label class="flex flex-col gap-0.5"><span class="font-mono text-slate-400">Q_M_THST_HOVER</span><input id="live-p-hover" type="number" value="0.45" min="0.25" max="0.75" step="0.05" class="bg-slate-950 border border-slate-700 rounded px-2 py-1 font-mono text-amber-300"></label>
+            <label class="flex flex-col gap-0.5"><span class="font-mono text-slate-400">BATT_LOW_VOLT</span><input id="live-p-batt" type="number" value="21.0" min="18.0" max="24.0" step="0.2" class="bg-slate-950 border border-slate-700 rounded px-2 py-1 font-mono text-rose-300"></label>
+          </div>
+        </div>
+        <div class="flex-1 bg-slate-950 border border-slate-800 rounded-lg p-3 flex flex-col">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Mission Event Log</div>
+          <div id="live-log" class="text-[11px] font-mono text-slate-300 space-y-1 overflow-y-auto max-h-32">
+            <div>[00:00] Pixhawk ArduPlane QuadPlane ready. AUW 1,550 g.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: 3D CAD, CFD & FEA -->
+    <section id="tab-cad" class="hidden grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div class="lg:col-span-2 bg-[#0F172A] border border-slate-800 rounded-xl overflow-hidden flex flex-col">
+        <div class="px-4 py-2.5 border-b border-slate-800 flex items-center justify-between text-xs text-slate-300">
+          <span>3D CAD Assembly &amp; Structural Inspector (Autodesk Fusion 360 Digital Twin)</span>
+          <span id="cad-mode-readout" class="font-bold text-amber-400">Vertical Hover (90&deg;)</span>
+        </div>
+        <div id="cad-container" class="relative w-full h-[380px] sm:h-[440px]">
+          <canvas id="cad-canvas"></canvas>
+        </div>
+      </div>
+      <div class="bg-[#0F172A] border border-slate-800 rounded-xl p-4 flex flex-col gap-4">
+        <div>
+          <h2 class="text-sm font-bold uppercase tracking-wider text-sky-400 mb-2">CAD &amp; Flight Regime</h2>
+          <div class="grid grid-cols-1 gap-2">
+            <button id="btn-cad-hover" class="px-3 py-2 rounded-lg bg-sky-700 text-white text-xs font-semibold text-left">Vertical Hover (90&deg; Tail-Sitter)</button>
+            <button id="btn-cad-trans" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold text-left">Aerodynamic Transition (45&deg;)</button>
+            <button id="btn-cad-cruise" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold text-left">Fixed-Wing Cruise (0&deg; &bull; 14 m/s)</button>
+          </div>
+        </div>
+        <div>
+          <div class="flex justify-between text-xs font-semibold mb-1">
+            <span>Exploded Assembly View</span>
+            <span id="explode-val" class="text-amber-400">0%</span>
+          </div>
+          <input id="explode-slider" type="range" min="0" max="100" value="0" class="w-full accent-amber-500">
+        </div>
+        <div class="flex items-center justify-between bg-slate-900 p-3 rounded-lg border border-slate-800 text-xs">
+          <span class="font-semibold">CFD Airflow Streamlines</span>
+          <button id="btn-cfd-toggle" class="px-3 py-1 rounded bg-emerald-700 text-white font-bold">ON</button>
+        </div>
+        <div class="flex items-center justify-between bg-slate-900 p-3 rounded-lg border border-slate-800 text-xs">
+          <span class="font-semibold">FEA Stress Overlay (28.7 MPa / FoS 1.11)</span>
+          <button id="btn-fea-toggle" class="px-3 py-1 rounded bg-slate-700 text-slate-200 font-bold">OFF</button>
+        </div>
+        <div class="text-xs text-slate-400 bg-slate-900/70 p-3 rounded-lg border border-slate-800 mt-auto">
+          <strong>FEA Load Case:</strong> 100% Max Thrust + 400 g Medical Payload &bull; Max Stress 28.7 MPa vs 32.0 MPa Yield &bull; FoS = 1.11.
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: AUW & 2X THRUST LAB -->
+    <section id="tab-prop" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div class="bg-[#0F172A] border border-slate-800 rounded-xl p-4 flex flex-col gap-3">
+        <h2 class="text-base font-bold text-white">All-Up Weight (AUW) &amp; 2&times; Thrust Rule</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div>
+            <label class="flex justify-between font-semibold mb-1"><span>3D CAD Airframe (g)</span><span id="val-frame" class="text-sky-400">420 g</span></label>
+            <input id="in-frame" type="range" min="250" max="700" value="420" class="w-full accent-sky-500">
+          </div>
+          <div>
+            <label class="flex justify-between font-semibold mb-1"><span>Medical Payload (g)</span><span id="val-payload" class="text-rose-400">400 g</span></label>
+            <input id="in-payload" type="range" min="100" max="800" value="400" class="w-full accent-rose-500">
+          </div>
+          <div>
+            <label class="flex justify-between font-semibold mb-1"><span>6S LiPo Battery (g)</span><span id="val-batt" class="text-amber-400">350 g</span></label>
+            <input id="in-batt" type="range" min="200" max="600" value="350" class="w-full accent-amber-500">
+          </div>
+          <div>
+            <label class="flex justify-between font-semibold mb-1"><span>4&times; Motors &amp; Props (g)</span><span id="val-motors" class="text-emerald-400">220 g</span></label>
+            <input id="in-motors" type="range" min="120" max="400" value="220" class="w-full accent-emerald-500">
+          </div>
+          <div>
+            <label class="flex justify-between font-semibold mb-1"><span>FC, GPS &amp; Servos (g)</span><span id="val-fc" class="text-teal-400">95 g</span></label>
+            <input id="in-fc" type="range" min="50" max="200" value="95" class="w-full accent-teal-500">
+          </div>
+          <div>
+            <label class="flex justify-between font-semibold mb-1"><span>ESCs &amp; Wiring (g)</span><span id="val-esc" class="text-slate-300">65 g</span></label>
+            <input id="in-esc" type="range" min="30" max="150" value="65" class="w-full accent-slate-400">
+          </div>
+        </div>
+        <div class="pt-2 border-t border-slate-800">
+          <label class="flex justify-between text-xs font-semibold mb-1"><span>Motor Max Thrust (per motor)</span><span id="val-thrust" class="text-emerald-400">850 g</span></label>
+          <input id="in-thrust" type="range" min="500" max="1200" step="10" value="850" class="w-full accent-emerald-500">
+          <div class="flex gap-2 mt-2">
+            <button id="btn-preset-pass" class="px-2.5 py-1 rounded bg-emerald-800/70 hover:bg-emerald-700 text-xs font-semibold text-emerald-200">Pass Preset (850 g)</button>
+            <button id="btn-preset-fail" class="px-2.5 py-1 rounded bg-rose-900/70 hover:bg-rose-800 text-xs font-semibold text-rose-200">Fail Preset (680 g)</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2">
+          <div class="bg-slate-900 p-2.5 rounded-lg border border-slate-800"><div class="text-[11px] text-slate-400">Total AUW</div><div id="out-auw" class="text-base font-bold text-white">1,550 g</div></div>
+          <div class="bg-slate-900 p-2.5 rounded-lg border border-slate-800"><div class="text-[11px] text-slate-400">2&times; Min</div><div id="out-min-thrust" class="text-base font-bold text-amber-400">3,100 g</div></div>
+          <div class="bg-slate-900 p-2.5 rounded-lg border border-slate-800"><div class="text-[11px] text-slate-400">4&times; Thrust</div><div id="out-act-thrust" class="text-base font-bold text-sky-400">3,400 g</div></div>
+          <div id="out-status-box" class="bg-emerald-950/70 p-2.5 rounded-lg border border-emerald-700"><div class="text-[11px] text-emerald-300">T/W Ratio</div><div id="out-ratio" class="text-base font-bold text-emerald-400">2.19:1 PASS</div></div>
+        </div>
+      </div>
+      <div class="bg-[#0F172A] border border-slate-800 rounded-xl p-4 flex flex-col gap-4">
+        <h2 class="text-base font-bold text-white">Live Thrust-to-Weight Validation</h2>
+        <div class="relative h-72"><canvas id="chart-prop"></canvas></div>
+        <div class="text-xs text-slate-400 bg-slate-900/60 p-3 rounded-lg border border-slate-800">
+          <strong>Matched Propulsion Chain:</strong> 6S LiPo (22.2 V) &bull; 4&times; 2207 1750 KV Motors &bull; 7&times;4 Propellers &bull; 45 A ESCs.
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: ARDUPILOT & BENCH CHECK -->
+    <section id="tab-config" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div class="bg-[#0F172A] border border-slate-800 rounded-xl p-4 flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-bold text-white">Live ArduPilot QuadPlane Parameters</h2>
+          <div class="flex gap-2">
+            <button id="btn-export-param" class="px-3 py-1 rounded bg-sky-700 hover:bg-sky-600 text-white text-xs font-semibold">Export .param</button>
+            <button id="btn-export-wpt" class="px-3 py-1 rounded bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold">Export .waypoints</button>
+          </div>
+        </div>
+        <table class="w-full text-xs text-left border-collapse">
+          <thead><tr class="bg-slate-900 text-sky-300 border-b border-slate-700"><th class="p-2">Parameter</th><th class="p-2">Live Value</th><th class="p-2">Description</th></tr></thead>
+          <tbody class="divide-y divide-slate-800">
+            <tr><td class="p-2 font-mono text-amber-300">Q_TAILSIT_ENABLE</td><td class="p-2"><select id="cfg-tailsit" class="bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 font-mono text-white"><option value="1" selected>1 (Elevons)</option><option value="2">2 (Motors Only)</option></select></td><td class="p-2">Tail-sitter control mode</td></tr>
+            <tr><td class="p-2 font-mono text-amber-300">Q_FRAME_CLASS</td><td class="p-2 font-mono font-bold">1</td><td class="p-2">QuadPlane 4-motor layout</td></tr>
+            <tr><td class="p-2 font-mono text-amber-300">TRIM_ARSPD_CM</td><td class="p-2"><input id="cfg-arspd" type="number" value="1400" step="50" class="w-20 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 font-mono text-emerald-300"></td><td class="p-2">Cruise airspeed (cm/s)</td></tr>
+            <tr><td class="p-2 font-mono text-amber-300">Q_RTL_ALT</td><td class="p-2"><input id="cfg-alt" type="number" value="100" step="10" class="w-20 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 font-mono text-sky-300"></td><td class="p-2">Mission / RTL altitude (m AGL)</td></tr>
+            <tr><td class="p-2 font-mono text-amber-300">Q_M_THST_HOVER</td><td class="p-2"><input id="cfg-hover" type="number" value="0.45" step="0.05" class="w-20 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 font-mono text-amber-300"></td><td class="p-2">Hover throttle fraction</td></tr>
+            <tr><td class="p-2 font-mono text-amber-300">BATT_LOW_VOLT</td><td class="p-2"><input id="cfg-batt" type="number" value="21.0" step="0.2" class="w-20 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 font-mono text-rose-300"></td><td class="p-2">6S LiPo low-voltage failsafe (V)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="bg-[#0F172A] border border-slate-800 rounded-xl p-4 flex flex-col gap-3">
+        <div class="flex justify-between items-center">
+          <h2 class="text-base font-bold text-white">5-Step Prop-Off Bench &amp; Hover Protocol</h2>
+          <span id="check-progress" class="text-xs font-bold text-emerald-400">0 / 5 Done</span>
+        </div>
+        <div class="flex flex-col gap-2 text-xs">
+          <label class="flex items-start gap-2.5 p-2.5 rounded-lg bg-slate-900 border border-slate-800 cursor-pointer"><input type="checkbox" class="bench-chk mt-0.5 accent-emerald-500"><span><strong>1. Assemble &amp; Check CG:</strong> Mount 4 motors, ESCs, servos, Pixhawk, and 400 g payload bay.</span></label>
+          <label class="flex items-start gap-2.5 p-2.5 rounded-lg bg-slate-900 border border-slate-800 cursor-pointer"><input type="checkbox" class="bench-chk mt-0.5 accent-emerald-500"><span><strong>2. Outdoor Calibration:</strong> Calibrate accelerometer, IMU, compass, and verify 3D GPS lock.</span></label>
+          <label class="flex items-start gap-2.5 p-2.5 rounded-lg bg-slate-900 border border-slate-800 cursor-pointer"><input type="checkbox" class="bench-chk mt-0.5 accent-emerald-500"><span><strong>3. Prop-Off Spin Check:</strong> Verify RC mapping, elevon throws, and motor spin directions.</span></label>
+          <label class="flex items-start gap-2.5 p-2.5 rounded-lg bg-slate-900 border border-slate-800 cursor-pointer"><input type="checkbox" class="bench-chk mt-0.5 accent-emerald-500"><span><strong>4. Initial Low Hover:</strong> Test QHOVER / QSTABILIZE in calm air with dataflash logging.</span></label>
+          <label class="flex items-start gap-2.5 p-2.5 rounded-lg bg-slate-900 border border-slate-800 cursor-pointer"><input type="checkbox" class="bench-chk mt-0.5 accent-emerald-500"><span><strong>5. Hover Log Review:</strong> Inspect vibration, current draw, voltage sag, and ESC temps.</span></label>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // --- TABS ---
+    const tabs = ['live', 'cad', 'prop', 'config'];
+    function switchTab(active) {
+      tabs.forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('hidden', t !== active);
+        const btn = document.getElementById('btn-tab-' + t);
+        btn.className = (t === active ? 'tab-active' : 'tab-inactive') + ' px-3.5 py-1.5 rounded-md text-xs sm:text-sm font-semibold border-b-2 transition';
+      });
+      if (active === 'live') resizeLive();
+      if (active === 'cad') resizeCad();
+    }
+    tabs.forEach(t => document.getElementById('btn-tab-' + t).addEventListener('click', () => switchTab(t)));
+
+    // Helper to build a 3D Tail-Sitter UAV mesh group
+    function buildUavMesh() {
+      const g = new THREE.Group();
+      const matBody = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.45, metalness: 0.2 });
+      const matWing = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.3 });
+      const matAccent = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.4 });
+      const matPayload = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 });
+      const matProp = new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.7 });
+
+      const fuse = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.30, 1.8, 8), matBody);
+      g.add(fuse);
+      const payload = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.36, 0.36), matPayload);
+      payload.position.set(0, -0.2, 0.16);
+      g.add(payload);
+
+      const wingL = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.75, 0.08), matWing);
+      wingL.position.set(-0.9, 0.05, 0); wingL.rotation.z = 0.22; g.add(wingL);
+      const wingR = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.75, 0.08), matWing);
+      wingR.position.set(0.9, 0.05, 0); wingR.rotation.z = -0.22; g.add(wingR);
+
+      const elL = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.18, 0.05), matAccent);
+      elL.position.set(-0.9, -0.35, 0); elL.rotation.z = 0.22; g.add(elL);
+      const elR = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.18, 0.05), matAccent);
+      elR.position.set(0.9, -0.35, 0); elR.rotation.z = -0.22; g.add(elR);
+
+      const motorPos = [[-0.75, 0.55, 0], [0.75, 0.55, 0], [-1.35, 0.15, 0], [1.35, 0.15, 0]];
+      const motors = [], props = [];
+      motorPos.forEach(p => {
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.35, 16), matAccent);
+        m.position.set(p[0], p[1], p[2]); g.add(m);
+        motors.push({ mesh: m, base: [...p] });
+        const pr = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.02, 0.07), matProp);
+        pr.position.set(p[0], p[1] + 0.2, p[2]); g.add(pr);
+        props.push({ mesh: pr, base: [p[0], p[1] + 0.2, p[2]] });
+      });
+
+      const skidL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.6), matWing);
+      skidL.position.set(-0.32, -0.95, 0); g.add(skidL);
+      const skidR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.6), matWing);
+      skidR.position.set(0.32, -0.95, 0); g.add(skidR);
+
+      return { g, matBody, matWing, payload, wingL, wingR, elL, elR, motors, props, skidL, skidR };
+    }
+
+    // --- SCENE 1: LIVE 3D MISSION ---
+    const liveCont = document.getElementById('live-container');
+    const liveCanvas = document.getElementById('live-canvas');
+    const liveScene = new THREE.Scene();
+    liveScene.background = new THREE.Color(0x7dd3fc);
+    liveScene.fog = new THREE.Fog(0xbae6fd, 35, 130);
+
+    const liveCam = new THREE.PerspectiveCamera(48, liveCont.clientWidth / liveCont.clientHeight, 0.1, 200);
+    const liveRenderer = new THREE.WebGLRenderer({ canvas: liveCanvas, antialias: true });
+    liveRenderer.setSize(liveCont.clientWidth, liveCont.clientHeight);
+    liveRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+    liveScene.add(new THREE.AmbientLight(0xffffff, 0.75));
+    const lDir = new THREE.DirectionalLight(0xfffbeb, 0.95);
+    lDir.position.set(14, 24, 16);
+    liveScene.add(lDir);
+
+    // Real-world Terrain, Highway & River
+    const terrain = new THREE.Mesh(new THREE.PlaneGeometry(180, 220), new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.95 }));
+    terrain.rotation.x = -Math.PI / 2;
+    terrain.position.set(0, 0, -45);
+    liveScene.add(terrain);
+
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 160), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 }));
+    road.rotation.x = -Math.PI / 2;
+    road.position.set(5.5, 0.02, -40);
+    liveScene.add(road);
+
+    const river = new THREE.Mesh(new THREE.PlaneGeometry(160, 4.5), new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.3 }));
+    river.rotation.x = -Math.PI / 2;
+    river.position.set(0, 0.03, -20);
+    liveScene.add(river);
+
+    // Trees & Hills along corridor
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x15803d });
+    for (let i = 0; i < 28; i++) {
+      const tx = (i % 2 === 0 ? -1 : 1) * (6 + (i * 7) % 18);
+      const tz = -3 - (i * 3.2);
+      if (Math.abs(tz + 20) < 3.5) continue;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.2, 0.9, 6), trunkMat);
+      trunk.position.set(tx, 0.45, tz);
+      liveScene.add(trunk);
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(0.85, 1.8, 7), leafMat);
+      crown.position.set(tx, 1.5, tz);
+      liveScene.add(crown);
+    }
+
+    // Origin: Base Hospital & Helipad
+    const launchPad = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2.0, 0.14, 24), new THREE.MeshStandardMaterial({ color: 0x475569 }));
+    launchPad.position.set(0, 0.07, 0);
+    liveScene.add(launchPad);
+    const hospBldg = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.6, 3.2), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+    hospBldg.position.set(-4.5, 1.3, 0);
+    liveScene.add(hospBldg);
+    const hospCross1 = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.05, 1.4), new THREE.MeshStandardMaterial({ color: 0xdc2626 }));
+    hospCross1.position.set(0, 0.15, 0);
+    liveScene.add(hospCross1);
+    const hospCross2 = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.05, 0.35), new THREE.MeshStandardMaterial({ color: 0xdc2626 }));
+    hospCross2.position.set(0, 0.15, 0);
+    liveScene.add(hospCross2);
+
+    // Destination: Relief Clinic & Helipad (moves dynamically with Range km)
+    const destGroup = new THREE.Group();
+    const delivPad = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2.0, 0.14, 24), new THREE.MeshStandardMaterial({ color: 0x16a34a }));
+    delivPad.position.set(0, 0.07, 0);
+    destGroup.add(delivPad);
+    const clinicBldg = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.8, 2.8), new THREE.MeshStandardMaterial({ color: 0xfef3c7 }));
+    clinicBldg.position.set(4.2, 0.9, 0);
+    destGroup.add(clinicBldg);
+    const droppedPayload = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.32, 0.42), new THREE.MeshStandardMaterial({ color: 0xdc2626 }));
+    droppedPayload.position.set(0.7, 0.25, 0.6);
+    droppedPayload.visible = false;
+    destGroup.add(droppedPayload);
+    destGroup.position.set(0, 0, -40);
+    liveScene.add(destGroup);
+
+    // 3D Flight Path Line
+    const pathGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0.2, 0),
+      new THREE.Vector3(0, 5.2, 0),
+      new THREE.Vector3(0, 5.2, -40),
+      new THREE.Vector3(0, 0.2, -40)
+    ]);
+    const pathLine = new THREE.Line(pathGeo, new THREE.LineBasicMaterial({ color: 0xf59e0b }));
+    liveScene.add(pathLine);
+
+    const liveUav = buildUavMesh();
+    liveUav.g.position.set(0, 1.05, 0);
+    liveScene.add(liveUav.g);
+
+    let simSec = 0, simRunning = false, simSpeed = 5, lastPhase = '', missionDir = 1;
+    let liveOrbitTheta = 0.75, liveOrbitPhi = 1.12, liveDragging = false, lx = 0, ly = 0;
+    liveCanvas.addEventListener('mousedown', e => { liveDragging = true; lx = e.clientX; ly = e.clientY; });
+    window.addEventListener('mouseup', () => { liveDragging = false; });
+    window.addEventListener('mousemove', e => {
+      if (!liveDragging) return;
+      liveOrbitTheta -= (e.clientX - lx) * 0.008;
+      liveOrbitPhi = Math.max(0.3, Math.min(1.5, liveOrbitPhi - (e.clientY - ly) * 0.008));
+      lx = e.clientX; ly = e.clientY;
+    });
+
+    function addLog(msg) {
+      const el = document.getElementById('live-log');
+      const m = String(Math.floor(simSec / 60)).padStart(2, '0');
+      const s = String(Math.floor(simSec % 60)).padStart(2, '0');
+      const line = document.createElement('div');
+      line.textContent = `[${m}:${s}] ${msg}`;
+      el.prepend(line);
+    }
+
+    const liveParams = { rangeKm: 8.0, arspdMs: 14.0, targetAlt: 100.0, payloadG: 400.0, enduranceMin: 15.0, hoverThr: 0.45, battLow: 21.0, tailsitMode: 1 };
+    function getMissionTotalSec() {
+      const cruiseSec = (liveParams.rangeKm * 1000.0) / Math.max(5, liveParams.arspdMs);
+      return 30 + 12 + cruiseSec + 12 + 35;
+    }
+    function syncParams(src) {
+      if (src === 'hdr') {
+        liveParams.rangeKm = Math.max(1, Number(document.getElementById('hdr-range').value));
+        liveParams.arspdMs = Math.max(5, Number(document.getElementById('hdr-cruise').value));
+        liveParams.targetAlt = Math.max(10, Number(document.getElementById('hdr-alt').value));
+        liveParams.payloadG = Math.max(50, Number(document.getElementById('hdr-payload').value));
+        liveParams.enduranceMin = Math.max(5, Number(document.getElementById('hdr-endurance').value));
+        document.getElementById('live-p-arspd').value = Math.round(liveParams.arspdMs * 100);
+        document.getElementById('live-p-alt').value = liveParams.targetAlt;
+        document.getElementById('cfg-arspd').value = Math.round(liveParams.arspdMs * 100);
+        document.getElementById('cfg-alt').value = liveParams.targetAlt;
+        document.getElementById('in-payload').value = liveParams.payloadG;
+        updateProp();
+      } else if (src === 'live') {
+        liveParams.arspdMs = Math.max(5, Number(document.getElementById('live-p-arspd').value) / 100.0);
+        liveParams.targetAlt = Math.max(10, Number(document.getElementById('live-p-alt').value));
+        liveParams.hoverThr = Math.max(0.2, Math.min(0.8, Number(document.getElementById('live-p-hover').value)));
+        liveParams.battLow = Number(document.getElementById('live-p-batt').value);
+        document.getElementById('hdr-cruise').value = liveParams.arspdMs.toFixed(0);
+        document.getElementById('hdr-alt').value = liveParams.targetAlt;
+        document.getElementById('cfg-arspd').value = Math.round(liveParams.arspdMs * 100);
+        document.getElementById('cfg-alt').value = liveParams.targetAlt;
+        document.getElementById('cfg-hover').value = liveParams.hoverThr;
+        document.getElementById('cfg-batt').value = liveParams.battLow;
+      } else {
+        liveParams.tailsitMode = Number(document.getElementById('cfg-tailsit').value);
+        liveParams.arspdMs = Math.max(5, Number(document.getElementById('cfg-arspd').value) / 100.0);
+        liveParams.targetAlt = Math.max(10, Number(document.getElementById('cfg-alt').value));
+        liveParams.hoverThr = Math.max(0.2, Math.min(0.8, Number(document.getElementById('cfg-hover').value)));
+        liveParams.battLow = Number(document.getElementById('cfg-batt').value);
+        document.getElementById('hdr-cruise').value = liveParams.arspdMs.toFixed(0);
+        document.getElementById('hdr-alt').value = liveParams.targetAlt;
+        document.getElementById('live-p-arspd').value = Math.round(liveParams.arspdMs * 100);
+        document.getElementById('live-p-alt').value = liveParams.targetAlt;
+        document.getElementById('live-p-hover').value = liveParams.hoverThr;
+        document.getElementById('live-p-batt').value = liveParams.battLow;
+      }
+      document.getElementById('param-sync-status').textContent = 'UPDATED';
+      setTimeout(() => { document.getElementById('param-sync-status').textContent = 'SYNCED'; }, 900);
+      applyLiveState(simSec);
+    }
+    ['hdr-range','hdr-cruise','hdr-alt','hdr-payload','hdr-endurance'].forEach(id => document.getElementById(id).addEventListener('input', () => syncParams('hdr')));
+    ['live-p-arspd','live-p-alt','live-p-hover','live-p-batt'].forEach(id => document.getElementById(id).addEventListener('input', () => syncParams('live')));
+    ['cfg-tailsit','cfg-arspd','cfg-alt','cfg-hover','cfg-batt'].forEach(id => document.getElementById(id).addEventListener('input', () => syncParams('cfg')));
+
+    document.getElementById('btn-export-wpt').addEventListener('click', () => {
+      const wpt = [
+        'QGC WPL 110',
+        `0\t1\t0\t16\t0\t0\t0\t0\t19.2403000\t73.1305000\t${liveParams.targetAlt}.000000\t1`,
+        `1\t0\t3\t84\t0\t0\t0\t0\t19.2403000\t73.1305000\t${liveParams.targetAlt}.000000\t1`,
+        `2\t0\t3\t178\t0\t${liveParams.arspdMs.toFixed(2)}\t-1\t0\t0\t0\t0\t1`,
+        `3\t0\t3\t16\t0\t0\t0\t0\t19.2914000\t73.1845000\t${liveParams.targetAlt}.000000\t1`,
+        '4\t0\t3\t85\t0\t0\t0\t0\t19.2914000\t73.1845000\t0.000000\t1',
+        '5\t0\t3\t20\t0\t0\t0\t0\t0\t0\t0\t1'
+      ].join('\n');
+      const blob = new Blob([wpt], { type: 'text/plain' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'medical_mission.waypoints';
+      a.click();
+    });
+
+    document.getElementById('btn-export-param').addEventListener('click', () => {
+      const txt = [
+        'Q_ENABLE,1',
+        'Q_FRAME_CLASS,1',
+        'Q_FRAME_TYPE,1',
+        'Q_TAILSIT_ENABLE,' + liveParams.tailsitMode,
+        'TRIM_ARSPD_CM,' + Math.round(liveParams.arspdMs * 100),
+        'Q_RTL_ALT,' + liveParams.targetAlt,
+        'Q_M_THST_HOVER,' + liveParams.hoverThr,
+        'BATT_LOW_VOLT,' + liveParams.battLow
+      ].join('\n');
+      const blob = new Blob([txt], { type: 'text/plain' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'tailsitter_medical_vtol.param';
+      a.click();
+    });
+
+    function computeState(t) {
+      const A = liveParams.targetAlt, V = liveParams.arspdMs, H = liveParams.hoverThr * 100, R = liveParams.rangeKm;
+      const cruiseSec = (R * 1000.0) / Math.max(5, V);
+      const tTransEnd = 42, tCruiseEnd = tTransEnd + cruiseSec, tBackEnd = tCruiseEnd + 12, tTotal = tBackEnd + 35;
+      let alt = 0, spd = 0, pitch = 90, thr = 0, dist = 0, phase = 'READY ON PAD', mode = 'QSTABILIZE (VTOL)';
+      if (t > 0 && t <= 30) {
+        alt = A * (t / 30); spd = 0.4; pitch = 90; thr = Math.min(95, H + 12); phase = 'VTOL CLIMB'; mode = 'QHOVER (VTOL)';
+      } else if (t > 30 && t <= tTransEnd) {
+        const f = (t - 30) / 12;
+        alt = A - 1.2 * Math.sin(Math.PI * f); spd = V * f; pitch = 90 * (1 - f); thr = H + 18 - 22 * f; dist = 0.05 * f;
+        phase = '90° TRANSITION'; mode = 'TRANSITION';
+      } else if (t > tTransEnd && t <= tCruiseEnd) {
+        const f = (t - tTransEnd) / cruiseSec;
+        alt = A; spd = V; pitch = 2; thr = 36 * (V / 14.0); dist = 0.05 + (R - 0.1) * f;
+        phase = `CRUISE (${V.toFixed(1)} m/s)`; mode = 'CRUISE (FIXED-WING)';
+      } else if (t > tCruiseEnd && t <= tBackEnd) {
+        const f = (t - tCruiseEnd) / 12;
+        alt = A; spd = V * (1 - f); pitch = 90 * f; thr = H + 8; dist = R - 0.05 + 0.05 * f;
+        phase = 'BACK-TRANSITION'; mode = 'QRTL TRANSITION';
+      } else if (t > tBackEnd) {
+        const f = Math.min(1, (t - tBackEnd) / 35);
+        alt = Math.max(0, A * (1 - f)); spd = 0; pitch = 90; thr = alt > 0.5 ? H : 0; dist = R;
+        phase = alt > 0.5 ? 'VTOL LANDING' : `DELIVERED (${liveParams.payloadG} g)`; mode = alt > 0.5 ? 'QLAND (VTOL)' : 'DISARMED';
+      }
+      const voltNum = 25.2 - (t / Math.max(1, tTotal)) * 3.0;
+      const volt = voltNum.toFixed(1);
+      if (voltNum < liveParams.battLow && alt > 0.5) { mode = 'RTL (LOW BATT)'; }
+      return { alt, spd, pitch, thr, dist, phase, mode, volt, tTotal };
+    }
+
+    function applyLiveState(t) {
+      const st = computeState(t);
+      updateWaypointLabels();
+      document.getElementById('mission-progress-bar').style.width = Math.min(100, (t / st.tTotal) * 100).toFixed(1) + '%';
+      const m = String(Math.floor(t / 60)).padStart(2, '0');
+      const s = String(Math.floor(t % 60)).padStart(2, '0');
+      document.getElementById('hud-time').textContent = `T+ ${m}:${s}`;
+      const dirLabel = missionDir === 1 ? 'A→B' : 'B→A';
+      const phaseTxt = (missionDir === -1 && st.phase.startsWith('DELIVERED')) ? 'RETURNED TO BASE' : (missionDir === -1 && st.phase !== 'READY ON PAD' ? 'RETURN: ' + st.phase : st.phase);
+      document.getElementById('live-phase-badge').textContent = phaseTxt;
+      document.getElementById('hud-mode').textContent = `${st.mode} (${dirLabel})`;
+      document.getElementById('hud-dist').textContent = `${dirLabel}: ${Math.min(liveParams.rangeKm, st.dist).toFixed(2)} / ${liveParams.rangeKm.toFixed(2)} km`;
+      document.getElementById('tel-alt').textContent = `${st.alt.toFixed(1)} m`;
+      document.getElementById('tel-spd').textContent = `${st.spd.toFixed(1)} m/s`;
+      document.getElementById('tel-pitch').textContent = `${st.pitch.toFixed(1)}°`;
+      document.getElementById('tel-thr').textContent = `${Math.round(st.thr)}%`;
+      document.getElementById('tel-volt').textContent = `${st.volt} V`;
+      document.getElementById('hud-lift').textContent = st.pitch < 20 ? 'Wing Lift (Fixed-Wing)' : (st.pitch < 75 ? 'Transition (Mixed)' : 'Motor Thrust (VTOL)');
+      document.getElementById('hud-cargo').textContent = st.phase.startsWith('DELIVERED') ? (missionDir === 1 ? `${liveParams.payloadG} g Delivered (B)` : `${liveParams.payloadG} g Returned (A)`) : (missionDir === 1 ? `${liveParams.payloadG} g Outbound` : `${liveParams.payloadG} g Return Load`);
+
+      if (st.phase !== lastPhase && t > 0) {
+        lastPhase = st.phase;
+        addLog(`${st.phase} | Alt ${st.alt.toFixed(0)}m | Spd ${st.spd.toFixed(1)} m/s`);
+      }
+
+      // Update 3D environment & path dynamically from user input parameters
+      const destZ = -(liveParams.rangeKm * 5.0);
+      const cruiseY = 0.2 + (liveParams.targetAlt / 100.0) * 5.0;
+      destGroup.position.z = destZ;
+      pathLine.geometry.setFromPoints([
+        new THREE.Vector3(0, 0.2, 0),
+        new THREE.Vector3(0, cruiseY, 0),
+        new THREE.Vector3(0, cruiseY, destZ),
+        new THREE.Vector3(0, 0.2, destZ)
+      ]);
+      const isLandedEnd = st.phase.startsWith('DELIVERED');
+      droppedPayload.visible = (missionDir === 1) && isLandedEnd;
+      liveUav.payload.visible = !isLandedEnd || (missionDir === -1 && !isLandedEnd);
+      if (missionDir === -1 && isLandedEnd) liveUav.payload.visible = true;
+
+      const progressFrac = st.dist / Math.max(1, liveParams.rangeKm);
+      liveUav.g.position.y = 1.05 + (st.alt / 100.0) * 5.0;
+      liveUav.g.position.z = missionDir === 1 ? (progressFrac * destZ) : ((1.0 - progressFrac) * destZ);
+      liveUav.g.rotation.y = missionDir === 1 ? 0 : Math.PI;
+      liveUav.g.rotation.x = (missionDir === 1 ? -1 : 1) * ((90 - st.pitch) * Math.PI / 180);
+    }
+
+    const startBtn = document.getElementById('btn-live-start');
+    startBtn.addEventListener('click', () => {
+      if (simSec >= getMissionTotalSec()) {
+        missionDir = missionDir === 1 ? -1 : 1;
+        simSec = 0;
+        lastPhase = '';
+        applyLiveState(0);
+      } else if (simSec === 0) {
+        lastPhase = '';
+        applyLiveState(0);
+      }
+      startBtn.textContent = missionDir === 1 ? 'Flying A → B...' : 'Returning B → A...';
+      simRunning = true;
+    });
+    function updateWaypointLabels() {
+      const deg = document.getElementById('wp-trans-deg').value;
+      document.getElementById('wp-1').textContent = `WP1: Climb ${liveParams.targetAlt} m`;
+      document.getElementById('wp-2').textContent = `WP2: ${deg}° Transition`;
+      document.getElementById('wp-3').textContent = `WP3: ${liveParams.arspdMs.toFixed(0)} m/s • ${liveParams.rangeKm} km`;
+      document.getElementById('wp-4').textContent = `WP4: Deliver ${liveParams.payloadG} g`;
+    }
+    document.getElementById('wp-trans-deg').addEventListener('input', updateWaypointLabels);
+    document.getElementById('wp-1').addEventListener('click', () => { simSec = 15; simRunning = true; applyLiveState(simSec); });
+    document.getElementById('wp-2').addEventListener('click', () => { simSec = 36; simRunning = true; applyLiveState(simSec); });
+    document.getElementById('wp-3').addEventListener('click', () => { simSec = 60; simRunning = true; applyLiveState(simSec); });
+    document.getElementById('wp-4').addEventListener('click', () => { simSec = Math.max(45, getMissionTotalSec() - 40); simRunning = true; applyLiveState(simSec); });
+
+    function resizeLive() {
+      const w = liveCont.clientWidth, h = liveCont.clientHeight;
+      if (w > 0 && h > 0) { liveCam.aspect = w / h; liveCam.updateProjectionMatrix(); liveRenderer.setSize(w, h); }
+    }
+
+    // --- SCENE 2: 3D CAD INSPECTOR ---
+    const cadCont = document.getElementById('cad-container');
+    const cadCanvas = document.getElementById('cad-canvas');
+    const cadScene = new THREE.Scene();
+    cadScene.background = new THREE.Color(0x0b1525);
+    const cadCam = new THREE.PerspectiveCamera(45, 1.5, 0.1, 100);
+    cadCam.position.set(4.2, 2.5, 5.2);
+    const cadRenderer = new THREE.WebGLRenderer({ canvas: cadCanvas, antialias: true });
+    cadScene.add(new THREE.AmbientLight(0xffffff, 0.65));
+    const cDir = new THREE.DirectionalLight(0xffffff, 0.9); cDir.position.set(5, 8, 6); cadScene.add(cDir);
+    cadScene.add(new THREE.GridHelper(10, 14, 0x1e3a5f, 0x16243a));
+    const cadUav = buildUavMesh(); cadUav.g.position.set(0, 1.1, 0); cadScene.add(cadUav.g);
+
+    const cfdGroup = new THREE.Group();
+    const sMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55 });
+    const streams = [];
+    for (let i = -2; i <= 2; i++) {
+      const s = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.9, 8), sMat);
+      s.position.set(i * 0.55, 1.5, 0.4); cfdGroup.add(s); streams.push(s);
+    }
+    cadScene.add(cfdGroup);
+
+    let cadTargetPitch = 0, showCFD = true, feaMode = false;
+    function setCadMode(m) {
+      ['hover', 'trans', 'cruise'].forEach(k => {
+        document.getElementById('btn-cad-' + k).className = 'px-3 py-2 rounded-lg text-xs font-semibold text-left ' + (k === m ? 'bg-sky-700 text-white' : 'bg-slate-800 hover:bg-slate-700 text-slate-200');
+      });
+      if (m === 'hover') { cadTargetPitch = 0; document.getElementById('cad-mode-readout').textContent = 'Vertical Hover (90°)'; }
+      if (m === 'trans') { cadTargetPitch = Math.PI / 4; document.getElementById('cad-mode-readout').textContent = 'Aerodynamic Transition (45°)'; }
+      if (m === 'cruise') { cadTargetPitch = Math.PI / 2; document.getElementById('cad-mode-readout').textContent = 'Fixed-Wing Cruise (0° · 14 m/s)'; }
+    }
+    document.getElementById('btn-cad-hover').addEventListener('click', () => setCadMode('hover'));
+    document.getElementById('btn-cad-trans').addEventListener('click', () => setCadMode('trans'));
+    document.getElementById('btn-cad-cruise').addEventListener('click', () => setCadMode('cruise'));
+    document.getElementById('explode-slider').addEventListener('input', e => {
+      const k = Number(e.target.value) / 100.0;
+      document.getElementById('explode-val').textContent = e.target.value + '%';
+      cadUav.wingL.position.x = -0.9 - 0.8 * k; cadUav.wingR.position.x = 0.9 + 0.8 * k;
+      cadUav.elL.position.set(-0.9 - 0.8 * k, -0.35 - 0.4 * k, 0); cadUav.elR.position.set(0.9 + 0.8 * k, -0.35 - 0.4 * k, 0);
+      cadUav.payload.position.z = 0.16 + 0.65 * k;
+      cadUav.skidL.position.y = -0.95 - 0.45 * k; cadUav.skidR.position.y = -0.95 - 0.45 * k;
+      cadUav.motors.forEach(m => { m.mesh.position.y = m.base[1] + 0.55 * k; m.mesh.position.x = m.base[0] * (1 + 0.35 * k); });
+      cadUav.props.forEach(p => { p.mesh.position.y = p.base[1] + 0.75 * k; p.mesh.position.x = p.base[0] * (1 + 0.35 * k); });
+    });
+    document.getElementById('btn-cfd-toggle').addEventListener('click', e => {
+      showCFD = !showCFD; cfdGroup.visible = showCFD;
+      e.target.textContent = showCFD ? 'ON' : 'OFF';
+      e.target.className = 'px-3 py-1 rounded font-bold ' + (showCFD ? 'bg-emerald-700 text-white' : 'bg-slate-700 text-slate-200');
+    });
+    document.getElementById('btn-fea-toggle').addEventListener('click', e => {
+      feaMode = !feaMode;
+      cadUav.matWing.color.setHex(feaMode ? 0xdc2626 : 0x334155);
+      cadUav.matBody.color.setHex(feaMode ? 0x2563eb : 0xcbd5e1);
+      e.target.textContent = feaMode ? 'ON' : 'OFF';
+      e.target.className = 'px-3 py-1 rounded font-bold ' + (feaMode ? 'bg-rose-700 text-white' : 'bg-slate-700 text-slate-200');
+    });
+    function resizeCad() {
+      const w = cadCont.clientWidth, h = cadCont.clientHeight;
+      if (w > 0 && h > 0) { cadCam.aspect = w / h; cadCam.updateProjectionMatrix(); cadRenderer.setSize(w, h); }
+    }
+    window.addEventListener('resize', () => { resizeLive(); resizeCad(); });
+
+    // Animation Loop
+    let prevTs = performance.now();
+    function animate(ts) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.1, (ts - prevTs) / 1000.0);
+      prevTs = ts;
+
+      if (simRunning) {
+        simSec += dt * simSpeed;
+        const tot = getMissionTotalSec();
+        if (simSec >= tot) {
+          simSec = tot;
+          simRunning = false;
+          startBtn.textContent = missionDir === 1 ? 'Launch Return (B → A)' : 'Launch Outbound (A → B)';
+        }
+        applyLiveState(simSec);
+      }
+
+      const r = 7.2;
+      const target = liveUav.g.position;
+      liveCam.position.set(
+        target.x + r * Math.sin(liveOrbitPhi) * Math.sin(liveOrbitTheta),
+        target.y + r * Math.cos(liveOrbitPhi),
+        target.z + r * Math.sin(liveOrbitPhi) * Math.cos(liveOrbitTheta)
+      );
+      liveCam.lookAt(target);
+      liveUav.props.forEach(p => { p.mesh.rotation.y += (simRunning || simSec > 0 ? 0.55 : 0.08); });
+      liveRenderer.render(liveScene, liveCam);
+
+      cadUav.g.rotation.x += (cadTargetPitch - cadUav.g.rotation.x) * 0.08;
+      cadUav.props.forEach(p => { p.mesh.rotation.y += 0.45; });
+      if (showCFD) streams.forEach((s, i) => { s.position.y -= 0.06; if (s.position.y < -0.5) s.position.y = 2.6 + (i % 2) * 0.3; });
+      cadCam.lookAt(0, 0.9, 0);
+      cadRenderer.render(cadScene, cadCam);
+    }
+    applyLiveState(0);
+    resizeLive();
+    resizeCad();
+    requestAnimationFrame(animate);
+
+    // --- TAB 3: PROPULSION CHART ---
+    const propChart = new Chart(document.getElementById('chart-prop').getContext('2d'), {
+      type: 'bar',
+      data: {
+        labels: ['Total AUW', '2x Min Thrust', 'Actual 4x Thrust'],
+        datasets: [{ data: [1550, 3100, 3400], backgroundColor: ['#38bdf8', '#d97706', '#10b981'], borderRadius: 6 }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, grid: { color: '#1e293b' }, ticks: { color: '#94a3b8' } }, x: { grid: { display: false }, ticks: { color: '#cbd5e1' } } } }
+    });
+    function updateProp() {
+      const f = Number(document.getElementById('in-frame').value), p = Number(document.getElementById('in-payload').value),
+            b = Number(document.getElementById('in-batt').value), m = Number(document.getElementById('in-motors').value),
+            fc = Number(document.getElementById('in-fc').value), e = Number(document.getElementById('in-esc').value),
+            t = Number(document.getElementById('in-thrust').value);
+      document.getElementById('val-frame').textContent = f + ' g'; document.getElementById('val-payload').textContent = p + ' g';
+      document.getElementById('val-batt').textContent = b + ' g'; document.getElementById('val-motors').textContent = m + ' g';
+      document.getElementById('val-fc').textContent = fc + ' g'; document.getElementById('val-esc').textContent = e + ' g';
+      document.getElementById('val-thrust').textContent = t + ' g';
+      const auw = f + p + b + m + fc + e, minT = auw * 2, actT = t * 4, ratio = auw > 0 ? actT / auw : 0, pass = actT >= minT;
+      document.getElementById('out-auw').textContent = auw.toLocaleString() + ' g';
+      document.getElementById('out-min-thrust').textContent = minT.toLocaleString() + ' g';
+      document.getElementById('out-act-thrust').textContent = actT.toLocaleString() + ' g';
+      document.getElementById('out-ratio').textContent = ratio.toFixed(2) + ':1 ' + (pass ? 'PASS' : 'FAIL');
+      document.getElementById('out-status-box').className = pass ? 'bg-emerald-950/70 p-2.5 rounded-lg border border-emerald-700' : 'bg-rose-950/70 p-2.5 rounded-lg border border-rose-700';
+      document.getElementById('out-ratio').className = 'text-base font-bold ' + (pass ? 'text-emerald-400' : 'text-rose-400');
+      propChart.data.datasets[0].data = [auw, minT, actT];
+      propChart.data.datasets[0].backgroundColor[2] = pass ? '#10b981' : '#ef4444';
+      propChart.update();
+      const tmEl = document.getElementById('hud-thrust-margin');
+      if (tmEl) {
+        tmEl.textContent = ratio.toFixed(2) + ' : 1';
+        tmEl.className = 'text-lg font-bold mt-0.5 ' + (pass ? 'text-emerald-400' : 'text-rose-400');
+      }
+    }
+    ['in-frame','in-payload','in-batt','in-motors','in-fc','in-esc','in-thrust'].forEach(id => document.getElementById(id).addEventListener('input', updateProp));
+    document.getElementById('btn-preset-pass').addEventListener('click', () => { document.getElementById('in-thrust').value = 850; updateProp(); });
+    document.getElementById('btn-preset-fail').addEventListener('click', () => { document.getElementById('in-thrust').value = 680; updateProp(); });
+
+    // --- TAB 4: CHECKLIST ---
+    document.querySelectorAll('.bench-chk').forEach(chk => {
+      chk.addEventListener('change', () => {
+        document.getElementById('check-progress').textContent = document.querySelectorAll('.bench-chk:checked').length + ' / 5 Done';
+      });
+    });
+  </script>
+  <footer class="bg-[#0B1220] border-t border-slate-800 px-4 py-2.5 text-center text-[11px] text-slate-400">
+    Advanced Drone Technology &bull; Project by Om Srikant Panigrahi &bull; Quad-Rotor Non-Vectored Tail-Sitter VTOL UAV &bull; Fusion 360 CAD &middot; CFD/FEA &middot; ArduPilot QuadPlane
+  </footer>
+</body>
+</html>
